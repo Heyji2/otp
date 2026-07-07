@@ -6,16 +6,16 @@
     which requires the use of an client authenticator (like Google Authenticator or Microsoft Authenticator) as a final
     test. 
 
-    # Get Started
+    {2 Get Started}
 
     There are two phases to setup an OTP : 
     1. the registration : that's where a secret is shared by the server to the client. 
     2. the authentication : that's when the client enters the 6 digits code to authenticate. 
 
-    ## Registration 
+    {2 Registration}
     On the server side : 
     
-    ```
+    {[ 
     let rng = Cryptokit.Random.secure_rng in             create a random generator                                                            
     let s = generate_secret rng in                       generate a secret                                                                    
     let u = generate_totp_uri "MyWebSite" s "Michel" in  embeds this secret into a specificaly crafted URI that authenticators can understand 
@@ -32,13 +32,13 @@
     let () = Format.pp_print_flush fmt () in 
     let () = close_out file in 
     let () = print_endline "\nOpen the file test.html and scann the QRCode with a client OTP (like Microsoft Authenticator)" 
-    ```
+    ]} 
     
 
-    ## Authentication 
+    {2 Authentication}
     Then for the authentication : 
     
-    ```
+    {[ 
     print_endline "Enter the six digit code to authenticate Michel on MyWebSite"
     let code = read_line () in 
     if ((String.length code) != 6) then 
@@ -50,7 +50,7 @@
       match r with 
       |   Result.Error e -> print_endline e 
       |   Result.Ok resync -> Printf.printf "The code is good, Michel is authenticated on MyWebSite. Drift : %d steps" resync 
-    ```
+    ]} 
 *)
 
 open Stdint

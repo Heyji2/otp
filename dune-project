@@ -1,7 +1,7 @@
 (lang dune 3.18)
 
 (name otp)
-(version "0.2.3")
+(version "0.3")
 
 (generate_opam_files true)
 
