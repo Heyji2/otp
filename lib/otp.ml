@@ -97,10 +97,11 @@ let totp_counter ?(period=default_period) ?(t0=default_date) ?(drift = totp_max_
 (*
    s : le secret
    c : le compteur
-   d : les digits (le code)
+   d : les digits (le code) : doit être compris entre 0 et 99999999 (8 digits max)
 *)
 let check s c d = 
-  let nb_digit = String.length (string_of_int d) in
+  (* force le nombre de digits entre 6 et 8 *)
+  let nb_digit = Int.min (Int.max (String.length (string_of_int d)) 6) 8  in
   let d_server = Core.hotp ~nb_digits:nb_digit s c in 
   (*let () = debug_check d_server d s c in*)
   d_server = d
@@ -118,7 +119,7 @@ let check s c d =
 let rec verify ?(threshold=seuil_synchro) s c d = 
   match threshold with
   | 0 ->  Result.Error "Invalid threshold"  
-  | _ ->  if ( d < 100000 || d > 99999999) then Result.Error "Invalid number of digits in the code. Must be 6, 7 or 8 digits" else 
+  | _ ->  if ( d < 0 || d > 99999999) then Result.Error "Invalid digit. Must be positive and less than 100 000 000" else 
           if (check s c d) then (Result.Ok (seuil_synchro - threshold)) 
           else verify ~threshold:(threshold-1) s (Core.increment c) d 
 
