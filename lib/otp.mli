@@ -90,11 +90,13 @@ val totp_counter : ?period:uint64 -> ?t0:uint64 -> ?drift:uint64 -> unit -> coun
    a validation server. This drift is the maximum number of backward time step to 
    from which the verification process must start with. The total number of steps
    (or increments) that will be used to check a given code/digits is the threshold 
-   argument of the {!verify} function.  
+   argument of the {!verify} function. If the number of elapsed steps is smaller than
+   [drift], the counter starts at 0 instead of wrapping around.
+   @raise invalid_arg if [t0] is later than the current time.
    @return A counter to be use with a secret to verify a code/digits. 
  *)
 
-val verify : ?threshold:int -> string -> counter -> int -> (int,string) result
+val verify : ?threshold:int -> ?nb_digits:int -> string -> counter -> int -> (int,string) result
 (**
    [verify threshold secret counter digits] verifies that the digits are correct 
    given the secret and the counter, by computing the digits and comparing them with 
@@ -102,16 +104,20 @@ val verify : ?threshold:int -> string -> counter -> int -> (int,string) result
    @param threshold Synchronization threshold corresponding to the maximum number of 
    successive increments and verifications tried until concluding the digits are 
    not correct. Default value is seuil_synchro.
+   @param nb_digits Number of digits of the code, 6 by default. [digits] must be in
+   the range [0, 10^nb_digits).
    @param secret The secret initially shared with the authenticator client and used to 
    compute the digits on the server side. 
    @param counter The counter used to compute the digits. It should be provided by the 
-   [totp_counter] function. 
+   [totp_counter] function. It is never modified.
    @param digits The digits to be verified, provided by the authenticator client. 
    @return {!Result.Ok} with an integer mentioning the number of successive 
-   increments of the counter that have been needed to validate the digits (drift).
-   This number must be less then {!seuil_synchro}. Should not be more than 
+   increments of the counter that have been needed to validate the digits (drift),
+   relatively to the initial [threshold]. Should not be more than 
    2 for well synchronised clocks and no latency on the network. {!Result.Error} 
-   otherwise with a message indicating "Invalid code".  
+   otherwise: "Invalid code" when all increments have been tried without success,
+   "Invalid threshold" when [threshold] is not positive, or "Invalid digit..." when
+   [digits] is out of range.
 
  *)
 
@@ -145,7 +151,7 @@ module Core : sig
 
 val increment : counter -> counter
 (**
-   Increments a counter by one step.
+   Returns a counter incremented by one step. The input counter is not modified.
  *)
 
 val hmac_sha1 : string -> counter -> string
