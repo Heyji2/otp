@@ -65,8 +65,9 @@ let increment counter  =
   | Counter c -> 
     let i = Uint64.of_bytes_big_endian c 0 in 
     let j = Uint64.add i Uint64.one in 
-    let () = Uint64.to_bytes_big_endian j c 0 in 
-    Counter c 
+    let b = Bytes.create 8 in 
+    let () = Uint64.to_bytes_big_endian j b 0 in 
+    Counter b 
 
 (* pour debug : affiche tous les paramètres *)
 let debug_check d_server d s c = 
@@ -89,20 +90,26 @@ let generate_secret ?(nb_bits=shared_secret_length) rng =
 let totp_counter ?(period=default_period) ?(t0=default_date) ?(drift = totp_max_drift) () = 
   let open Stdint in  
   let t1 = Uint64.of_float @@ Float.trunc @@ Unix.time () in 
-  let step = Uint64.sub (Uint64.div (Uint64.sub t1 t0) period) drift in 
-  let b = Bytes.create 8 in 
-  let () = Uint64.to_bytes_big_endian step b 0 in  
-  Counter b 
+  if Uint64.compare t1 t0 < 0 then
+    invalid_arg "totp_counter: t0 cannot be in the future"
+  else
+    let steps = Uint64.div (Uint64.sub t1 t0) period in
+    let step = if Uint64.compare steps drift < 0 then Uint64.zero else Uint64.sub steps drift in
+    let b = Bytes.create 8 in 
+    let () = Uint64.to_bytes_big_endian step b 0 in  
+    Counter b 
+
+let pow10 nb_digits = 
+  let rec aux acc n = if n = 0 then acc else aux (acc * 10) (n - 1) in
+  aux 1 nb_digits
 
 (*
    s : le secret
    c : le compteur
-   d : les digits (le code) : doit être compris entre 0 et 99999999 (8 digits max)
+   d : les digits (le code) : doit être compris entre 0 et 10^nb_digits - 1
 *)
-let check s c d = 
-  (* force le nombre de digits entre 6 et 8 *)
-  let nb_digit = Int.min (Int.max (String.length (string_of_int d)) 6) 8  in
-  let d_server = Core.hotp ~nb_digits:nb_digit s c in 
+let check ?(nb_digits=digit) s c d = 
+  let d_server = Core.hotp ~nb_digits s c in 
   (*let () = debug_check d_server d s c in*)
   d_server = d
 
@@ -116,12 +123,18 @@ let check s c d =
     si le seuil maximal de resynchronisation est atteint, renvoie une erreur. Sinon 
     retourne retourne le nombre d'incrément nécessaire à la synchronisation.  
 *)
-let rec verify ?(threshold=seuil_synchro) s c d = 
-  match threshold with
-  | 0 ->  Result.Error "Invalid threshold"  
-  | _ ->  if ( d < 0 || d > 99999999) then Result.Error "Invalid digit. Must be positive and less than 100 000 000" else 
-          if (check s c d) then (Result.Ok (seuil_synchro - threshold)) 
-          else verify ~threshold:(threshold-1) s (Core.increment c) d 
+let verify ?(threshold=seuil_synchro) ?(nb_digits=digit) s c d = 
+  if threshold <= 0 then Result.Error "Invalid threshold"
+  else
+    let max_code = pow10 nb_digits in
+    if ( d < 0 || d >= max_code) then 
+      Result.Error (Printf.sprintf "Invalid digit. Must be positive and less than %d" max_code)
+    else
+      let rec aux remaining counter = 
+        if (check ~nb_digits s counter d) then (Result.Ok (threshold - remaining))
+        else if remaining <= 1 then Result.Error "Invalid code"
+        else aux (remaining - 1) (Core.increment counter)
+      in aux threshold c
 
 (* Génère une uri au format clé pour les clients authenticator. 
    Testé avec :
